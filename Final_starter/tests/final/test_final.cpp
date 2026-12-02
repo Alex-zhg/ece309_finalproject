@@ -63,7 +63,7 @@ TEST(heap_pops_in_order) {
     CHECK_EQ(got, (std::vector<int>{1, 1, 3, 4, 5}));
 }
 
-TEST(heap_empty_operations_throw) { //top and pop throw out of range when heap empty
+TEST(heap_empty_operations_throw) { //Top and pop throw out of range when heap empty
     MinHeap<int> heap;
     CHECK_THROWS(heap.top(), std::out_of_range);
     CHECK_THROWS(heap.pop(), std::out_of_range);
@@ -110,6 +110,49 @@ TEST(lru_evicts_least_recently_used) {
     CHECK(!c.contains("b"));
     CHECK_EQ(c.keys_mru_to_lru(), (std::vector<std::string>{"c", "a"}));
     CHECK_EQ(c.stats().evictions, std::size_t{1});
+}
+
+TEST(lru_zero_and_one_capacity) { // Capacity 0 never stores anything; capacity 1 replaces the single entry
+    LruCache<int, int> zero(0);
+    zero.put(1, 10);
+    CHECK_EQ(zero.size(), std::size_t{0});
+    CHECK(zero.get(1) == nullptr);
+    CHECK_EQ(zero.stats().misses, std::size_t{1});
+    CHECK_EQ(zero.stats().evictions, std::size_t{0});
+
+    LruCache<int, int> one(1);
+    one.put(1, 10);
+    one.put(1, 11);
+    const int* value = one.get(1);
+    REQUIRE(value != nullptr);
+    CHECK_EQ(*value, 11);
+    one.put(2, 20);
+    CHECK(one.get(1) == nullptr);
+    one.clear();
+    CHECK(one.keys_mru_to_lru().empty());
+    CHECK_EQ(one.stats().hits, std::size_t{1});
+    CHECK_EQ(one.stats().misses, std::size_t{1});
+    CHECK_EQ(one.stats().evictions, std::size_t{1});
+    one.put(3, 30);
+    CHECK(one.contains(3));
+}
+
+TEST(lru_update_and_erase_order) { //Updating an existing key moves it to the front, and erase() removes a key and updates the order
+    LruCache<int, int> cache(4);
+    for (int key : {1, 2, 3, 4}) cache.put(key, key);
+    cache.put(2, 20);
+    CHECK(cache.contains(1));
+    CHECK_EQ(cache.keys_mru_to_lru(), (std::vector<int>{2, 4, 3, 1}));
+    REQUIRE(cache.erase(2));
+    CHECK_EQ(cache.keys_mru_to_lru(), (std::vector<int>{4, 3, 1}));
+    REQUIRE(cache.erase(3));
+    CHECK_EQ(cache.keys_mru_to_lru(), (std::vector<int>{4, 1}));
+    REQUIRE(cache.erase(1));
+    CHECK_EQ(cache.keys_mru_to_lru(), (std::vector<int>{4}));
+    CHECK(!cache.erase(1));
+    CHECK_EQ(cache.stats().hits, std::size_t{0});
+    CHECK_EQ(cache.stats().misses, std::size_t{0});
+    CHECK_EQ(cache.stats().evictions, std::size_t{0});
 }
 
 // Example 3 (bst): removing a node with two children keeps the tree sorted,
