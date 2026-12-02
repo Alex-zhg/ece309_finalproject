@@ -38,8 +38,12 @@
 #include "util/lru_cache.h"
 #include "util/min_heap.h"
 
+#include <algorithm>
+#include <chrono>
+#include <cstdio>
 #include <cstdint>
 #include <memory>
+#include <random>
 #include <string>
 #include <utility>
 #include <vector>
@@ -57,6 +61,41 @@ TEST(heap_pops_in_order) {
     std::vector<int> got;
     while (!h.empty()) got.push_back(h.pop());
     CHECK_EQ(got, (std::vector<int>{1, 1, 3, 4, 5}));
+}
+
+TEST(heap_empty_operations_throw) { //top and pop throw out of range when heap empty
+    MinHeap<int> heap;
+    CHECK_THROWS(heap.top(), std::out_of_range);
+    CHECK_THROWS(heap.pop(), std::out_of_range);
+}
+
+TEST(heap_top_k_boundaries_and_comparator) { // top_k() capable of handling k=0, empty input, k>n, and a custom comparator
+    const std::vector<int> values{4, 1, 7, 1};
+    CHECK(top_k(values, 0).empty());
+    CHECK(top_k(std::vector<int>{}, 3).empty());
+    CHECK_EQ(top_k(values, 9), (std::vector<int>{7, 4, 1, 1}));
+    auto greater = [](int a, int b) { return a > b; };
+    CHECK_EQ(top_k(values, 3, greater), (std::vector<int>{1, 1, 4}));
+}
+
+TEST(heap_top_k_matches_sort) { // top_k() returns the same k largest items as a sort (faster when k << n)
+    std::mt19937 random(050507);
+    std::vector<unsigned> values(100000);
+    for (auto& value : values) value = random();
+
+    using Clock = std::chrono::steady_clock;
+    using Milliseconds = std::chrono::duration<double, std::milli>;
+    const auto start = Clock::now();
+    const auto best = top_k(values, 10);
+    const auto after_heap = Clock::now();
+    std::sort(values.begin(), values.end(), std::greater<unsigned>{});
+    const auto after_sort = Clock::now();
+
+    values.resize(10);
+    CHECK_EQ(best, values);
+    std::printf("100000 values, k=10: top_k %.3f ms, full sort %.3f ms\n",
+                Milliseconds(after_heap - start).count(),
+                Milliseconds(after_sort - after_heap).count());
 }
 
 // Example 2 (lru): the least recently USED entry is evicted, and get()
