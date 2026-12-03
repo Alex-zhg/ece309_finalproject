@@ -309,6 +309,50 @@ TEST(pol_chain_first_deny_stops_first_ask_wins) {
     CHECK_EQ(after_ptr->calls, 0);     // never evaluated: the chain stopped at the Deny
 }
 
+TEST(pol_program_and_argument_rules) { //Policies that check the program name and arguments behave as expected, returning Allow, Ask, or Deny based on the rules defined
+    using Kind = Decision::Kind;
+    AllowlistPolicy allowed({"git"});
+    ConfirmPolicy confirm({"git"});
+    ArgumentPatternPolicy patterns({"", "git push"});
+    CommandRequest req{"git", {"status"}, ""};
+    CHECK(allowed.evaluate(req).kind == Kind::Allow);
+    CHECK(confirm.evaluate(req).kind == Kind::Ask);
+    CHECK(patterns.evaluate(req).kind == Kind::Allow);
+    req.args = {"push", "origin"};
+    CHECK(patterns.evaluate(req).kind == Kind::Deny);
+    req.program = "git-helper";
+    CHECK(allowed.evaluate(req).kind == Kind::Deny);
+    CHECK(confirm.evaluate(req).kind == Kind::Allow);
+}
+
+TEST(pol_nested_chain_preserves_leaf_decisions) { //policy chains nested inside other chains preserve the leaf policy's decision and reason
+    using Kind = Decision::Kind;
+    PolicyChain outer;
+    CommandRequest req{"echo", {}, ""};
+    CHECK(!outer.add(nullptr));
+    CHECK_EQ(outer.size(), std::size_t{0});
+    CHECK(outer.evaluate(req).kind == Kind::Deny);
+
+    auto inner = std::make_unique<PolicyChain>();
+    inner->add(std::make_unique<ArgumentPatternPolicy>(std::vector<std::string>{"blocked"}));
+    outer.add(std::move(inner));
+    auto decision = outer.evaluate(req);
+    CHECK(decision.kind == Kind::Allow);
+    CHECK_EQ(decision.policy, std::string("chain"));
+    req.args = {"blocked"};
+    decision = outer.evaluate(req);
+    CHECK(decision.kind == Kind::Deny);
+    CHECK_EQ(decision.policy, std::string("patterns"));
+    CHECK(!decision.reason.empty());
+}
+
+TEST(pol_zero_limit_never_records) { //A RateLimitPolicy with a limit of 0 always denies and never records any timestamps
+    ManualClock clock;
+    RateLimitPolicy policy(0, 10, clock);
+    CHECK(policy.evaluate({}).kind == Decision::Kind::Deny);
+    CHECK_EQ(policy.tracked(), std::size_t{0});
+}
+
 // =========================================================================
 // Skills — 2 examples
 // =========================================================================
