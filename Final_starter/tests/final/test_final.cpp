@@ -170,6 +170,53 @@ TEST(bst_remove_two_children) {
     CHECK_EQ(t.size(), std::size_t{4});
 }
 
+TEST(bst_remove_root_and_reuse_tree) { //Removing the root node with two children keeps the tree sorted, and the tree can be reused after that
+    MemoryIndex tree;
+    for (std::uint64_t id : {5, 2, 9, 7, 8}) {
+        REQUIRE(tree.insert({id, std::to_string(id)}));
+    }
+    CHECK_EQ(tree.height(), std::size_t{4});
+    CHECK(!tree.insert({7, "duplicate"}));
+    CHECK(!tree.remove(4));
+    REQUIRE(tree.remove(5));
+    REQUIRE(tree.find(7) != nullptr);
+    CHECK_EQ(tree.find(7)->text, std::string("7"));
+    std::vector<std::uint64_t> ids;
+    tree.for_each_in_order([&](const MemoryRecord& rec) { ids.push_back(rec.id); });
+    CHECK_EQ(ids, (std::vector<std::uint64_t>{2, 7, 8, 9}));
+    REQUIRE(tree.remove(9));
+    REQUIRE(tree.remove(2));
+    REQUIRE(tree.remove(7));
+    REQUIRE(tree.find(8) != nullptr);
+    CHECK_EQ(tree.size(), std::size_t{1});
+    REQUIRE(tree.remove(8));
+    CHECK_EQ(tree.height(), std::size_t{0});
+    REQUIRE(tree.insert({3, "new"}));
+    tree.clear();
+    CHECK_EQ(tree.size(), std::size_t{0});
+    CHECK(tree.find(3) == nullptr);
+}
+
+TEST(bst_ordered_and_shuffled_heights) { 
+    MemoryIndex ordered, shuffled;
+    std::vector<std::uint64_t> ids;
+    for (std::uint64_t id = 1; id <= 1000; ++id) {
+        ids.push_back(id);
+        REQUIRE(ordered.insert({id, ""}));
+    }
+    std::mt19937 rng(309);
+    std::shuffle(ids.begin(), ids.end(), rng);
+    for (auto id : ids) REQUIRE(shuffled.insert({id, ""}));
+    std::printf("1000 IDs: ordered height %zu, shuffled height %zu\n",
+                ordered.height(), shuffled.height());
+    CHECK_EQ(ordered.height(), std::size_t{1000});
+    for (std::uint64_t id = 1001; id <= 5000; ++id) REQUIRE(ordered.insert({id, ""}));
+    CHECK_EQ(ordered.height(), std::size_t{5000});
+    std::uint64_t visited = 0;
+    ordered.for_each_in_order([&](const MemoryRecord& rec) { CHECK_EQ(rec.id, ++visited); });
+    CHECK_EQ(visited, std::uint64_t{5000});
+}
+
 // Example 4 (ctx): the worked example in spec §4.4.
 TEST(ctx_spec_example) {
     std::vector<ContextItem> items{

@@ -81,6 +81,14 @@ private:
         Node*        right = nullptr;
     };
 
+    Node*& link_for(std::uint64_t id);
+
+    static std::size_t height_of(const Node* node);
+
+    static void visit(const Node* node, const std::function<void(const MemoryRecord&)>& fn);
+    
+    static void destroy(Node* node);
+
     Node*       root_ = nullptr;
     std::size_t count_ = 0;
 };

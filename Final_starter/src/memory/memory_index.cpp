@@ -2,53 +2,86 @@
 
 #include "memory/memory_index.h"
 
-MemoryIndex::~MemoryIndex() {
-    // TODO: free every node (post-order: both children before the node).
-    (void)root_;
+#include <algorithm>
+#include <utility>
+
+MemoryIndex::~MemoryIndex() { clear(); }
+
+MemoryIndex::Node*& MemoryIndex::link_for(std::uint64_t id) {
+    //follow the link that owns this position, including the root link.
+    Node** link = &root_;
+    while (*link && (*link)->rec.id != id) {
+        Node* node = *link;
+        link = id < node->rec.id ? &node->left : &node->right;
+    }
+    return *link;
 }
 
 bool MemoryIndex::insert(MemoryRecord rec) {
-    // TODO: walk down from root_ (smaller ids left, larger right). Equal id:
-    // return false and change nothing. Otherwise attach a new Node where the
-    // walk fell off the tree, ++count_, return true.
-    // Clue: memory ids arrive as 1, 2, 3, ..., so the tree is one long right
-    // spine. A loop handles 5,000 nodes easily; so does recursion.
-    (void)rec;
-    return false;
+    Node*& link = link_for(rec.id);
+    if (link) return false;
+    link = new Node{std::move(rec)};
+    ++count_;
+    return true;
 }
 
 const MemoryRecord* MemoryIndex::find(std::uint64_t id) const {
-    // TODO
-    (void)id;
+    const Node* node = root_;
+    while (node) {
+        if (node->rec.id == id) return &node->rec;
+        node = id < node->rec.id ? node->left : node->right;
+    }
     return nullptr;
 }
 
 bool MemoryIndex::remove(std::uint64_t id) {
-    // TODO: leaf, one child, two children (use the in-order successor or
-    // predecessor). Spec Appendix C draws all three.
-    // Clue: the successor (leftmost node of the right subtree) has no left
-    // child but MAY have a right child: that child takes its place.
-    // Clue: --count_ exactly once per successful remove. Counting inside
-    // the helper AND here double-counts the two-children case.
-    // Clue: when the removed node is the root, root_ itself must change.
-    (void)id;
-    return false;
+    Node*& link = link_for(id);
+    Node* node = link;
+    if (!node) return false;
+    if (node->left && node->right) {
+        //The successor may have a right child that needs to take its place.
+        Node** successor = &node->right;
+        while ((*successor)->left) successor = &(*successor)->left;
+        node->rec = std::move((*successor)->rec);
+        node = *successor;
+        *successor = node->right;
+    } else {
+        link = node->left ? node->left : node->right;
+    }
+    delete node;
+    --count_;
+    return true;
 }
 
 std::size_t MemoryIndex::size() const noexcept { return count_; }
 
-std::size_t MemoryIndex::height() const {
-    // TODO: empty tree = 0, one node = 1, otherwise 1 + the taller child.
-    return 0;
+std::size_t MemoryIndex::height_of(const Node* node) {
+    if (!node) return 0;
+    return 1 + std::max(height_of(node->left), height_of(node->right));
+}
+
+std::size_t MemoryIndex::height() const { return height_of(root_); }
+
+void MemoryIndex::visit(const Node* node, const std::function<void(const MemoryRecord&)>& fn) {
+    if (!node) return;
+    visit(node->left, fn);
+    fn(node->rec);
+    visit(node->right, fn);
 }
 
 void MemoryIndex::for_each_in_order(const std::function<void(const MemoryRecord&)>& fn) const {
-    // TODO: left subtree, then fn(node->rec), then right subtree.
-    (void)fn;
+    visit(root_, fn);
+}
+
+void MemoryIndex::destroy(Node* node) {
+    if (!node) return;
+    destroy(node->left);
+    destroy(node->right);
+    delete node;
 }
 
 void MemoryIndex::clear() {
-    // TODO
-    // Clue: after freeing the nodes, set root_ = nullptr and count_ = 0, or
-    // the destructor frees them a second time.
+    destroy(root_);
+    root_ = nullptr;
+    count_ = 0;
 }
