@@ -234,6 +234,34 @@ TEST(ctx_spec_example) {
     CHECK(!p.over_budget);
 }
 
+TEST(ctx_protected_items_exceed_budget) { //If the protected items exceed the budget, they are all kept and over_budget is true
+    std::vector<ContextItem> items{
+        {Role::System, 3, false}, {Role::Tool, 5, true},
+        {Role::User, 4, false}, {Role::Tool, 2, false}};
+    const auto plan = select_context(items, 9, 1);
+    CHECK_EQ(plan.keep, (std::vector<std::size_t>{0, 1, 3}));
+    CHECK_EQ(plan.total_tokens, std::size_t{10});
+    CHECK(plan.over_budget);
+}
+
+TEST(ctx_budget_and_recent_boundaries) { //If budget is the sum of all items, they are all kept. If keep_recent is larger than the number of items, all items are recent and none are dropped.
+    const std::vector<ContextItem> items{{Role::User, 2, false}, {Role::Tool, 1, false}};
+    const std::vector<std::size_t> both{0, 1};
+    const auto exact = select_context(items, 3, 0);
+    CHECK_EQ(exact.keep, both);
+    CHECK_EQ(exact.total_tokens, std::size_t{3});
+    CHECK(!exact.over_budget);
+
+    const auto all_recent = select_context(items, 0, 5);
+    CHECK_EQ(all_recent.keep, both);
+    CHECK(all_recent.over_budget);
+
+    const auto none = select_context(items, 0, 0);
+    CHECK(none.keep.empty());
+    CHECK_EQ(none.total_tokens, std::size_t{0});
+    CHECK(!none.over_budget);
+}
+
 // =========================================================================
 // Policy — 2 examples
 // =========================================================================
