@@ -7,7 +7,7 @@
 // node per skill and one edge per "requires:" entry.
 //
 // Any STL container is allowed for the adjacency lists and the visited /
-// color marks (std::unordered_map, std::vector, std::queue, ...). The
+// color marks (std::map, std::vector, std::queue, ...). The
 // traversals themselves (DFS, BFS) are yours: no graph library.
 //
 // The PUBLIC interface is fixed. The PRIVATE section is yours.
@@ -15,7 +15,6 @@
 #pragma once
 #include <cstddef>
 #include <string>
-#include <unordered_map>
 #include <vector>
 
 class DepGraph {
@@ -65,17 +64,17 @@ public:
     std::vector<std::string> dependents(const std::string& name) const;
 
 private:
-    // ===== YOUR REPRESENTATION GOES HERE =====
-    // A suggested start (change it if you like):
-    std::unordered_map<std::string, std::vector<std::string>> requires_;     // node -> requirements
-    std::unordered_map<std::string, std::vector<std::string>> required_by_;  // target -> nodes needing it
-    // Clue: if you keep required_by_ for the BFS, add_edge must fill it too.
-    // Clue: order_from() and the others are const, so requires_[name] does
-    // not compile there ("discards qualifiers") - and it would insert a new
-    // key anyway. Use requires_.find(name) and compare with requires_.end().
-    // Clue: a recursive DFS helper needs a declaration here, e.g.
-    //   bool dfs(const std::string& node, std::unordered_map<std::string, int>& color,
-    //            std::vector<std::string>& path, std::vector<std::string>* out,
-    //            std::string* error) const;
-    // (or write it as a free function in an anonymous namespace in the .cpp).
+    struct Skill {
+        std::string name;
+        //Names let a skill refer to a requirement before it is added
+        std::vector<std::string> requirements;
+    };
+    std::vector<Skill> skills_;
+
+    enum class Color { White, Gray, Black };
+    //returns skills_.size() when the name is missing.
+    std::size_t find_skill(const std::string& name) const;
+    bool visit(std::size_t node, std::vector<Color>& colors,
+               std::vector<std::string>& path, std::vector<std::string>& order,
+               std::string& error) const;
 };

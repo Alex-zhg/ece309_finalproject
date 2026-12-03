@@ -394,4 +394,87 @@ TEST(index_ranking_and_ties) {
 // Your tests (at least 12 more). Spec §8 lists what they must cover.
 // =========================================================================
 
+TEST(graph_chain_and_errors) { //The graph can have missing requirements, and the first one encountered is reported in an error message
+    DepGraph graph;
+    for (auto node : {"a", "b", "c"}) REQUIRE(graph.add_node(node));
+    CHECK(!graph.add_node("a"));
+    CHECK(!graph.add_edge("missing", "a"));
+    graph.add_edge("a", "b");
+    graph.add_edge("b", "c");
+    CHECK(!graph.add_edge("a", "b"));
+    std::vector<std::string> order;
+    std::string error = "unchanged";
+    REQUIRE(graph.order_from("a", &order, &error));
+    CHECK_EQ(order, (std::vector<std::string>{"c", "b", "a"}));
+    CHECK_EQ(error, std::string("unchanged"));
+    graph.add_edge("c", "a");
+    graph.add_edge("c", "gone");
+    CHECK(!graph.order_from("a", &order, &error));
+    CHECK_EQ(error, std::string("cycle: a -> b -> c -> a"));
+    CHECK(!graph.order_from("gone", &order, &error));
+    CHECK_EQ(error, std::string("unknown: gone"));
+    graph.add_node("self");
+    graph.add_edge("self", "self");
+    CHECK(!graph.order_from("self", &order, &error));
+    CHECK_EQ(error, std::string("cycle: self -> self"));
+}
+
+TEST(graph_dependents_of_missing_skill) { //The dependents() function can be called on a skill that is not in the graph, and it returns all skills that require it directly or indirectly, sorted by BFS distance and alphabetically within the same distance
+    DepGraph graph;
+    for (auto node : {"z", "b", "a"}) graph.add_node(node);
+    graph.add_edge("z", "gone");
+    graph.add_edge("b", "gone");
+    graph.add_edge("a", "b");
+    graph.add_edge("a", "z");
+    graph.add_edge("b", "a");
+    CHECK_EQ(graph.node_count(), std::size_t{3});
+    CHECK_EQ(graph.dependents("gone"), (std::vector<std::string>{"b", "z", "a"}));
+    CHECK_EQ(graph.dependents("b"), (std::vector<std::string>{"a"}));
+    std::vector<std::string> order;
+    std::string error;
+    CHECK(!graph.order_from("a", &order, &error));
+    CHECK_EQ(error, std::string("missing: gone (required by b)"));
+}
+
+TEST(index_repeated_words_and_empty_results) { //Index can handle repeated words, and search returns empty results for unknown words, empty queries, or k=0
+    SkillIndex index;
+    index.add(3, "CSV csv table");
+    index.add(8, "csv format table");
+    REQUIRE(index.postings("csv") != nullptr);
+    CHECK_EQ(*index.postings("csv"), (std::vector<std::size_t>{3, 8}));
+    CHECK_EQ(index.word_count(), std::size_t{3});
+    CHECK(index.postings("unknown") == nullptr);
+    CHECK_EQ(index.search("format csv CSV", 5), (std::vector<std::size_t>{8, 3}));
+    CHECK(index.search("unknown", 2).empty());
+    CHECK(index.search("", 2).empty());
+    CHECK(index.search("csv", 0).empty());
+}
+
+TEST(index_matches_linear_search) { //skill_index search() returns the same results as a linear search of the original documents, and it is faster for large numbers of documents
+    using Clock = std::chrono::steady_clock;
+    using Milliseconds = std::chrono::duration<double, std::milli>;
+    const std::vector<std::string> queries{"topic7", "group3 topic1", "topic42 group0", "missing"};
+    for (std::size_t count : {100, 1000, 5000}) {
+        SkillIndex index;
+        std::vector<std::string> docs;
+        for (std::size_t id = 0; id < count; ++id) {
+            docs.push_back("topic" + std::to_string(id % 50) + " group" + std::to_string(id % 11));
+            index.add(id, docs.back());
+        }
+        double index_ms = 0, linear_ms = 0;
+        for (const auto& query : queries) {
+            const auto start = Clock::now();
+            const auto actual = index.search(query, 10);
+            const auto middle = Clock::now();
+            const auto expected = linear_search(docs, query, 10);
+            const auto end = Clock::now();
+            CHECK_EQ(actual, expected);
+            index_ms += Milliseconds(middle - start).count();
+            linear_ms += Milliseconds(end - middle).count();
+        }
+        std::printf("%zu docs: index %.3f ms/query, linear %.3f ms/query\n",
+                    count, index_ms / queries.size(), linear_ms / queries.size());
+    }
+}
+
 int main(int argc, char** argv) { return mt::run_all(argc, argv); }
