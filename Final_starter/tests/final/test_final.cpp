@@ -204,7 +204,7 @@ TEST(bst_ordered_and_shuffled_heights) {
         ids.push_back(id);
         REQUIRE(ordered.insert({id, ""}));
     }
-    std::mt19937 rng(309);
+    std::mt19937 rng(050507);
     std::shuffle(ids.begin(), ids.end(), rng);
     for (auto id : ids) REQUIRE(shuffled.insert({id, ""}));
     std::printf("1000 IDs: ordered height %zu, shuffled height %zu\n",
